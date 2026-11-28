@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# kbandroid-play — second Android 17 with the REAL Google Play Store (Google's official Play image).
+# ARM apps run via Google's own built-in translator (libndk_translation); Digitalis can't be added here
+# because Google locks Play images (no root). Sign in with a Google account inside it.
+# Window = scrcpy (native Wayland, mouse works). Closing the window shuts it down.
+#   kbandroid-play [--wait|--stop]
+export ANDROID_HOME=$HOME/Android/Sdk ANDROID_SDK_ROOT=$HOME/Android/Sdk
+SERIAL=emulator-5586
+ADB=("$ANDROID_HOME/platform-tools/adb" -s $SERIAL)
+LOGD=$HOME/Android/digitalis
+booted(){ [ "$("${ADB[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+note(){ command -v notify-send >/dev/null && notify-send -i android-sdk "Android (Google Play)" "$*"; }
+[ "${1:-}" = --stop ] && { "${ADB[@]}" emu kill >/dev/null 2>&1; exit 0; }
+if ! "${ADB[@]}" get-state >/dev/null 2>&1; then
+  setsid -f "$ANDROID_HOME/emulator/emulator" -avd kbandroid-play -port 5586 -no-window -no-boot-anim \
+    -gpu host -feature GLDirectMem,HasSharedSlotsHostMemoryAllocator >"$LOGD/emu-play.log" 2>&1 </dev/null
+  note "Starting… (about 40 s)"
+fi
+for _ in $(seq 150); do booted && break; sleep 2; done
+booted || { note "did not finish booting (see $LOGD/emu-play.log)"; exit 1; }
+[ "${1:-}" = --wait ] && exit 0
+"${ADB[@]}" shell 'wm set-ignore-orientation-request false; wm fixed-to-user-rotation disabled' >/dev/null 2>&1
+if pgrep -fx "scrcpy -s emulator-5586 --window-title=Android .Google Play. .*" >/dev/null; then
+  hyprctl dispatch focuswindow "title:^Android \(Google Play\)$" >/dev/null 2>&1; exit 0; fi
+fit_window(){ local w=$1 h=$2 bw bh a
+  if [ "$w" -ge "$h" ]; then bw=1280; bh=$(( 1280*h/w )); else bh=960; bw=$(( 960*w/h )); fi
+  a=$(hyprctl clients -j 2>/dev/null | python3 -c 'import json,sys
+for c in json.load(sys.stdin):
+  if c["title"]=="Android (Google Play)": print(c["address"]); break')
+  [ -n "$a" ] || return
+  hl-dsp "hl.dsp.window.resize({x=$bw,y=$bh,window=\"address:$a\"})" resizewindowpixel "exact $bw $bh,address:$a"
+  hl-dsp "hl.dsp.window.center({window=\"address:$a\"})" centerwindow >/dev/null 2>&1 || true; }
+stdbuf -oL -eL scrcpy -s $SERIAL "--window-title=Android (Google Play)" --window-width=1280 --window-height=800 \
+  --stay-awake --shortcut-mod=lalt,ralt 2>&1 | tee "$LOGD/scrcpy-play.log" | \
+while IFS= read -r line; do
+  [[ $line =~ [Tt]exture[^:]*:\ ([0-9]+)x([0-9]+) ]] && { sleep 0.3; fit_window "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"; }
+done
+"${ADB[@]}" emu kill >/dev/null 2>&1

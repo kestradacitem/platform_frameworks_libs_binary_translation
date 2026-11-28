@@ -29,6 +29,8 @@ if ! grep -q '^Success' <<<"$out"; then
 fi
 pkg=""
 [ -n "$AAPT" ] && pkg=$("$AAPT" dump badging "${apks[0]}" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+# Show the Android window (scrcpy) if it is not already open.
+pgrep -fx "scrcpy -s emulator-5584 --window-title=Android .*" >/dev/null || setsid -f kbandroid >/dev/null 2>&1 </dev/null
 if [ -n "$pkg" ]; then
   "${ADB[@]}" shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   say "Installed and opened $pkg"

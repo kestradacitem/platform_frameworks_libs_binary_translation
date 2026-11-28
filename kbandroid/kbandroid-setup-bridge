@@ -60,6 +60,6 @@ echo "[5/5] verify…"
 $ADB shell 'echo "native_bridge: $(getprop ro.dalvik.vm.native.bridge)"; echo "abilist: $(getprop ro.product.cpu.abilist)"
   echo "binfmt arm64_dyn: $(head -1 /proc/sys/fs/binfmt_misc/arm64_dyn 2>&1)"; echo "guest libs: $(ls /system/lib64/arm64 | wc -l)"' | tr -d '\r' | tee "$HOME/Android/digitalis/install-last.txt"
 # Starter apps: F-Droid (open-source app store, signature-verified at download time).
-for a in "$HOME/Android/apks/F-Droid.apk"; do [ -f "$a" ] && $ADB install -r "$a" >/dev/null && echo "installed $(basename "$a")"; done
+for a in "$HOME/Android/apks/F-Droid.apk" "$HOME/Android/apks/AuroraStore.apk"; do [ -f "$a" ] && $ADB install -r "$a" >/dev/null && echo "installed $(basename "$a")"; done
 $ADB emu kill >/dev/null 2>&1 || true
 grep -q 'native_bridge: libberberis_arm64.so' "$HOME/Android/digitalis/install-last.txt" && echo "Digitalis installed. Start Android with: kbandroid"

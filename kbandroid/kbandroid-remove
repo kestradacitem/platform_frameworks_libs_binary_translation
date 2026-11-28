@@ -2,11 +2,11 @@
 # kbandroid-remove — delete kbandroid completely (AVD, SDK pieces I added, translator bundle, launchers).
 # Your GitHub forks are left alone (delete them on github.com if wanted).
 read -rp "Remove the Android setup entirely (AVD + ~/Android/Sdk emulator/image + Digitalis)? [y/N] " a; [ "${a,,}" = y ] || exit 0
-"$HOME/Android/Sdk/platform-tools/adb" -s emulator-5584 emu kill 2>/dev/null
-rm -rf ~/.android/avd/kbandroid.avd ~/.android/avd/kbandroid.ini ~/Android/digitalis ~/Android/apks \
+"$HOME/Android/Sdk/platform-tools/adb" -s emulator-5584 emu kill 2>/dev/null; "$HOME/Android/Sdk/platform-tools/adb" -s emulator-5586 emu kill 2>/dev/null
+rm -rf ~/.android/avd/kbandroid.avd ~/.android/avd/kbandroid.ini ~/.android/avd/kbandroid-play.avd ~/.android/avd/kbandroid-play.ini ~/Android/digitalis ~/Android/apks \
   ~/Android/Sdk/emulator ~/Android/Sdk/system-images/android-37.0 ~/Android/Sdk/cmdline-tools/latest
 rm -f ~/.local/share/applications/kbandroid*.desktop
 sed -i '/kbandroid-install.desktop/d' ~/.config/mimeapps.list 2>/dev/null
 update-desktop-database ~/.local/share/applications 2>/dev/null
-rm -f ~/.local/bin/kbandroid ~/.local/bin/kbandroid-install ~/.local/bin/kbandroid-setup-bridge ~/.local/bin/kbandroid-reset ~/.local/bin/kbandroid-remove
+rm -f ~/.local/bin/kbandroid ~/.local/bin/kbandroid-install ~/.local/bin/kbandroid-setup-bridge ~/.local/bin/kbandroid-reset ~/.local/bin/kbandroid-remove ~/.local/bin/kbandroid-play
 echo "Removed."

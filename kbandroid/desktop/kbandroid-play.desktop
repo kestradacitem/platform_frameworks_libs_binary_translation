@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Android with Google Play
+Comment=Android 17 with the real Google Play Store (Google's ARM translator)
+Exec=kbandroid-play
+Icon=android-sdk
+Terminal=false
+Categories=System;Emulator;
+Keywords=android;play;store;google;apk;

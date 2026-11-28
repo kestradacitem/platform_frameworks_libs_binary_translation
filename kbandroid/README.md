@@ -33,3 +33,9 @@ The bundle is `android17-2026-11-23-5d66dd11` from DigitalisX64/digitalis_prebui
   (TaskSnapshot), which in turn kills every app.
 - Always boot with `-writable-system`. The bridge lives in the system overlay, and a `-wipe-data` removes it.
 - No 32-bit ARM (armeabi-v7a) guest. Apps that ship only armeabi-v7a cannot be installed.
+
+## Update: window, rotation and Google Play
+- **Window:** the emulator runs headless and the display is **scrcpy**, a native Wayland window. Mouse clicks don't reliably reach the emulator's own XWayland window under Hyprland.
+- **Rotation:** on tablet-size screens Android 16+ ignores the orientation an app asks for and fixed-rotates the display. Fixed with `wm set-ignore-orientation-request false` and `wm fixed-to-user-rotation disabled`. The launcher also resizes the window whenever scrcpy logs a new texture size. Run scrcpy under `stdbuf -oL` so it logs line by line.
+- **Google Play:** `kbandroid-play` runs a second AVD from Google's `google_apis_playstore` image, which uses Google's libndk_translation. That image can't be rooted, so Digitalis can't be added to it.
+- More ARM-only apps verified: TapTap 3.56.9 and a Unity game installed through TapTap.
