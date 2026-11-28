@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# kbandroid-setup-bridge — install the Digitalis ARM64->x86_64 translator (the one OpenBook ships,
+# github.com/DigitalisX64, fork: github.com/kestradacitem/platform_frameworks_libs_binary_translation)
+# into the "kbandroid" emulator (plain AOSP Android 17 x86_64 image, which has no ARM support of its own).
+# Adapted from OpenBook scripts/compat/digitalis/install.sh.
+#   kbandroid-setup-bridge [BUNDLE_DIR]      (default ~/Android/digitalis/digitalis-prebuilts)
+# Undo: kbandroid-reset  (wipes the AVD data + overlay → stock image, no bridge)
+set -euo pipefail
+export ANDROID_HOME=$HOME/Android/Sdk ANDROID_SDK_ROOT=$HOME/Android/Sdk
+B=${1:-$HOME/Android/digitalis/digitalis-prebuilts}
+PORT=5584; SERIAL=emulator-$PORT
+ADB="$ANDROID_HOME/platform-tools/adb -s $SERIAL"
+EMU=$ANDROID_HOME/emulator/emulator
+LOG=$HOME/Android/digitalis/setup-last.log
+[ -f "$B/system/lib64/libberberis_arm64.so" ] || { echo "no Digitalis bundle at $B" >&2; exit 2; }
+( cd "$B" && sha256sum -c --quiet SHA256SUMS ) || { echo "bundle checksum mismatch" >&2; exit 1; }
+# This laptop's umask is 027: an extracted bundle would be 0640 and apps (other uid) could not open the
+# translator ("unable to open /system/bin/arm64/app_process64: Permission denied"). Force world-readable.
+chmod -R u+rwX,go+rX,go-w "$B"
+
+wait_boot(){
+  local t0; t0=$(date +%s); $ADB wait-for-device
+  until [ "$($ADB shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+    [ $(( $(date +%s) - t0 )) -lt 600 ] || { echo "boot timeout" >&2; exit 1; }; sleep 3
+  done
+  $ADB root >/dev/null 2>&1 || true; sleep 2; $ADB wait-for-device
+}
+
+$ADB emu kill >/dev/null 2>&1 || true; sleep 2
+echo "[1/5] fresh headless boot (writable system)…"
+nohup "$EMU" -avd kbandroid -port $PORT -writable-system -wipe-data -no-window -no-audio \
+  -no-snapshot -no-boot-anim -gpu host -feature GLDirectMem,HasSharedSlotsHostMemoryAllocator >"$LOG" 2>&1 &
+wait_boot
+echo "[2/5] remount /system…"
+if ! $ADB remount 2>&1 | grep -q 'Remount succeeded'; then
+  $ADB reboot; wait_boot
+  $ADB remount 2>&1 | grep -q 'Remount succeeded' || { echo "adb remount failed" >&2; exit 1; }
+fi
+echo "[3/5] push Digitalis (translator, proxies, ARM64 guest libs, binfmt runners)…"
+$ADB shell 'rm -rf /system/lib64/arm64 /system/bin/arm64 && mkdir -p /system/lib64/arm64 /system/bin/arm64'
+$ADB push "$B/system/." /system/ >/dev/null
+MODES=$(cd "$B" && find system -type f -printf 'chmod %m /%p\n')
+echo "[4/5] enable native bridge + advertise arm64-v8a…"
+$ADB shell "set -e
+  f=/system/build.prop
+  sed -i -e '/^ro.dalvik.vm.native.bridge=/d' -e '/^ro.berberis.flags=/d' -e '/^ro.enable.native.bridge.exec=/d' \
+         -e '/^ro.dalvik.vm.isa.arm64=/d' \$f
+  printf 'ro.dalvik.vm.native.bridge=libberberis_arm64.so\nro.berberis.flags=disable-ir-check\nro.enable.native.bridge.exec=1\nro.dalvik.vm.isa.arm64=x86_64\n' >> \$f
+  $MODES
+  chown -R root:root /system/lib64/arm64 /system/bin/arm64
+  restorecon -R /system/lib64 /system/bin /system/etc 2>/dev/null || true
+  sync"
+# init takes ro.product.cpu.abilist from the first partition in property_source_order (odm first), so
+# every partition's list must advertise arm64-v8a, or ARM-only APKs fail INSTALL_FAILED_NO_MATCHING_ABIS.
+$ADB shell 'for f in /system/build.prop /vendor/build.prop /odm/etc/build.prop /vendor/odm/etc/build.prop; do
+  [ -f $f ] && sed -i -E "s/^(ro\.[a-z_]+\.product\.cpu\.abilist(64)?)=x86_64$/\1=x86_64,arm64-v8a/" $f; done
+  chmod 755 /system/lib64/arm64 /system/bin/arm64; sync'
+$ADB reboot; wait_boot
+echo "[5/5] verify…"
+$ADB shell 'echo "native_bridge: $(getprop ro.dalvik.vm.native.bridge)"; echo "abilist: $(getprop ro.product.cpu.abilist)"
+  echo "binfmt arm64_dyn: $(head -1 /proc/sys/fs/binfmt_misc/arm64_dyn 2>&1)"; echo "guest libs: $(ls /system/lib64/arm64 | wc -l)"' | tr -d '\r' | tee "$HOME/Android/digitalis/install-last.txt"
+# Starter apps: F-Droid (open-source app store, signature-verified at download time).
+for a in "$HOME/Android/apks/F-Droid.apk"; do [ -f "$a" ] && $ADB install -r "$a" >/dev/null && echo "installed $(basename "$a")"; done
+$ADB emu kill >/dev/null 2>&1 || true
+grep -q 'native_bridge: libberberis_arm64.so' "$HOME/Android/digitalis/install-last.txt" && echo "Digitalis installed. Start Android with: kbandroid"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# kbandroid-reset — wipe Android (apps + data) and reinstall the translator from scratch.
+read -rp "Erase ALL Android apps and data in kbandroid and set it up fresh? [y/N] " a; [ "${a,,}" = y ] || exit 0
+exec kbandroid-setup-bridge

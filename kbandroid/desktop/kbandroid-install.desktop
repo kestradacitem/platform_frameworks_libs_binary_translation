@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Install Android App
+Comment=Install an .apk into Android (kbandroid) and open it
+Exec=kbandroid-install %F
+Icon=android-sdk
+Terminal=false
+NoDisplay=true
+MimeType=application/vnd.android.package-archive;application/x-xapk;
+Categories=System;

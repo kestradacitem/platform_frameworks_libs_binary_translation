@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# kbandroid-install FILE.apk [...] — install APK(s) into kbandroid (starts it if needed) and open the app.
+# Also handles split bundles given as several .apk files, and .xapk/.apks/.apkm archives (unzipped first).
+set -uo pipefail
+export ANDROID_HOME=$HOME/Android/Sdk
+ADB=("$ANDROID_HOME/platform-tools/adb" -s emulator-5584)
+AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -1)
+say(){ echo "$*"; command -v notify-send >/dev/null && notify-send -i android-sdk "Android" "$*"; }
+[ $# -ge 1 ] || { echo "usage: kbandroid-install FILE.apk [...]"; exit 2; }
+kbandroid --wait || { say "Android failed to start"; exit 1; }
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+apks=()
+for f in "$@"; do
+  case "${f,,}" in
+    *.xapk|*.apks|*.apkm) unzip -q -o "$f" '*.apk' -d "$tmp/$(basename "$f")" && \
+        while IFS= read -r a; do apks+=("$a"); done < <(find "$tmp/$(basename "$f")" -name '*.apk') ;;
+    *) apks+=("$f") ;;
+  esac
+done
+if [ ${#apks[@]} -eq 1 ]; then out=$("${ADB[@]}" install -r -d "${apks[0]}" 2>&1)
+else out=$("${ADB[@]}" install-multiple -r -d "${apks[@]}" 2>&1); fi
+echo "$out"
+if ! grep -q '^Success' <<<"$out"; then
+  err=$(grep -oE 'INSTALL_[A-Z_]+' <<<"$out" | head -1)
+  case "$err" in
+    INSTALL_FAILED_NO_MATCHING_ABIS) say "Not installed: this APK is 32-bit ARM only (armeabi-v7a). The translator supports 64-bit ARM (arm64-v8a) — get the arm64 or universal build." ;;
+    *) say "Install failed: ${err:-see terminal}" ;;
+  esac; exit 1
+fi
+pkg=""
+[ -n "$AAPT" ] && pkg=$("$AAPT" dump badging "${apks[0]}" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+if [ -n "$pkg" ]; then
+  "${ADB[@]}" shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  say "Installed and opened $pkg"
+else say "Installed $(basename "${apks[0]}")"; fi

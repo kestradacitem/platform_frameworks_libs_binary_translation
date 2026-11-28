@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# kbandroid — start the Android 17 window with the Digitalis ARM translator (on demand; closes fully when
+# you close the window, so no battery cost when not in use). ARM-only APKs install and run.
+#   kbandroid            open Android (or focus it if already running)
+#   kbandroid --wait     open and block until Android has finished booting
+# Must always boot with -writable-system: the translator lives in the system overlay; without it Android
+# boots stock (no ARM support).
+export ANDROID_HOME=$HOME/Android/Sdk ANDROID_SDK_ROOT=$HOME/Android/Sdk
+ADB=("$ANDROID_HOME/platform-tools/adb" -s emulator-5584)
+running(){ "${ADB[@]}" get-state >/dev/null 2>&1; }
+booted(){ [ "$("${ADB[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
+if ! running; then
+  setsid -f "$ANDROID_HOME/emulator/emulator" -avd kbandroid -port 5584 -writable-system -no-snapshot \
+    -no-boot-anim -gpu host -feature GLDirectMem,HasSharedSlotsHostMemoryAllocator \
+    >"$HOME/Android/digitalis/emu.log" 2>&1 </dev/null
+  command -v notify-send >/dev/null && notify-send -i android-sdk "Android" "Starting… (about 30 s)"
+fi
+if [ "${1:-}" = --wait ]; then
+  for _ in $(seq 120); do booted && exit 0; sleep 2; done; echo "Android did not finish booting" >&2; exit 1
+fi

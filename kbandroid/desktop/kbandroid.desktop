@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Android (kbandroid)
+Comment=Android 17 with the Digitalis ARM translator from OpenBook — run and install Android apps
+Exec=kbandroid
+Icon=android-sdk
+Terminal=false
+Categories=System;Emulator;
+Keywords=android;apk;apps;openbook;digitalis;
