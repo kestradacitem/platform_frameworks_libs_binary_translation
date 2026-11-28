@@ -39,3 +39,10 @@ The bundle is `android17-2026-11-23-5d66dd11` from DigitalisX64/digitalis_prebui
 - **Rotation:** on tablet-size screens Android 16+ ignores the orientation an app asks for and fixed-rotates the display. Fixed with `wm set-ignore-orientation-request false` and `wm fixed-to-user-rotation disabled`. The launcher also resizes the window whenever scrcpy logs a new texture size. Run scrcpy under `stdbuf -oL` so it logs line by line.
 - **Google Play:** `kbandroid-play` runs a second AVD from Google's `google_apis_playstore` image, which uses Google's libndk_translation. That image can't be rooted, so Digitalis can't be added to it.
 - More ARM-only apps verified: TapTap 3.56.9 and a Unity game installed through TapTap.
+
+## Update: Google sign-in in the Digitalis Android
+- The AVD now uses `system-images;android-37.0;google_apis;x86_64` instead of `default`. It's a userdebug build, so root
+  and `-writable-system` still work, and it carries Google Play Services (GMS 26.11) and a Google account authenticator.
+  The setup script replaces the image's `libndk_translation` with Digitalis, as OpenBook's install.sh does.
+- Play Store on this image is only a 1.8 stub. Google Play Games was installed through Aurora Store, for games that sign in with Play Games.
+- Shutdowns are now clean (`sync` + `reboot -p`). `emu kill` straight after `adb install` lost the freshly installed apps.

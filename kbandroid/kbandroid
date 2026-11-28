@@ -10,12 +10,16 @@
 export ANDROID_HOME=$HOME/Android/Sdk ANDROID_SDK_ROOT=$HOME/Android/Sdk
 SERIAL=emulator-5584
 ADB=("$ANDROID_HOME/platform-tools/adb" -s $SERIAL)
+# Clean shutdown (a hard "emu kill" can lose recently installed apps/data that Android hasn't flushed).
+android_off(){ "${ADB[@]}" shell sync >/dev/null 2>&1; "${ADB[@]}" shell reboot -p >/dev/null 2>&1
+  for _ in $(seq 30); do "${ADB[@]}" get-state >/dev/null 2>&1 || return 0; sleep 1; done
+  "${ADB[@]}" emu kill >/dev/null 2>&1; }
 LOGD=$HOME/Android/digitalis
 running(){ "${ADB[@]}" get-state >/dev/null 2>&1; }
 booted(){ [ "$("${ADB[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; }
 note(){ command -v notify-send >/dev/null && notify-send -i android-sdk "Android" "$*"; }
 
-if [ "${1:-}" = --stop ]; then "${ADB[@]}" emu kill >/dev/null 2>&1; exit 0; fi
+if [ "${1:-}" = --stop ]; then android_off; exit 0; fi
 
 if ! running; then
   setsid -f "$ANDROID_HOME/emulator/emulator" -avd kbandroid -port 5584 -writable-system -no-snapshot \
@@ -25,6 +29,8 @@ if ! running; then
 fi
 for _ in $(seq 150); do booted && break; sleep 2; done
 booted || { note "Android did not finish booting (see $LOGD/emu.log)"; exit 1; }
+# Apps choose their own orientation (Android 16+ ignores requests on tablet-size screens by default).
+"${ADB[@]}" shell 'wm set-ignore-orientation-request false; wm fixed-to-user-rotation disabled' >/dev/null 2>&1
 [ "${1:-}" = --wait ] && exit 0
 
 # One window only: if scrcpy is already showing Android, just focus it.
@@ -35,7 +41,6 @@ fi
 "${ADB[@]}" shell settings put system screen_off_timeout 2147483647 >/dev/null 2>&1
 # Follow the app's orientation: Android 16+ ignores portrait/landscape requests on tablet-size screens
 # (letterboxes instead). Turn that off and auto-rotate off, so each app rotates the screen as it asks.
-"${ADB[@]}" shell 'wm set-ignore-orientation-request false; wm fixed-to-user-rotation disabled' >/dev/null 2>&1
 
 # Resize the Hyprland window to the device's current shape whenever it rotates (scrcpy logs the new
 # video size; Hyprland's default-size rule would otherwise keep one fixed box).
@@ -57,4 +62,4 @@ while IFS= read -r line; do
   fi
 done
 # Window closed → shut Android down unless an install is in progress.
-pgrep -f kbandroid-install >/dev/null || "${ADB[@]}" emu kill >/dev/null 2>&1
+pgrep -f kbandroid-install >/dev/null || android_off
